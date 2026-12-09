@@ -35,4 +35,11 @@ jobs:
         env:
           HF_HUB_OFFLINE: "1"
           TRANSFORMERS_OFFLINE: "1"
-        run: python -m unittest discover -s test -t . -v
+        run: |
+          set +e
+          python -m unittest discover -s test -t . -v > unittest.log 2>&1
+          status=$?
+          cat unittest.log
+          grep -E '^(FAIL|ERROR): ' unittest.log | sed -E 's/^(FAIL|ERROR): (.*)$/::error title=\1::\2/'
+          echo "::notice title=unittest::$(grep -E '^Ran [0-9]+ tests' unittest.log) $(tail -n 1 unittest.log)"
+          exit $status
