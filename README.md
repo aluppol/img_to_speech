@@ -22,6 +22,7 @@
      - **EPIGRAPH**
      - **AUTHOR**
    - The classification model is hosted on [Hugging Face Hub](https://huggingface.co/aluppol/img_to_speech-book_text_classifier).
+   - The labelled book pages it was trained on are no longer part of this repository.
 
 3. **Text Structuring**:
    - Assembles classified text into structured chapters for audiobook generation.
@@ -37,6 +38,14 @@
 - Implementing and training a TTS model.
 - Ensuring seamless integration between text structuring and audio generation.
 - Supporting additional formats and languages.
+
+---
+
+## Demo input
+
+`statics/books/on_liberty_ch_1.pdf`, the input of the run in `src/app.py`, is Chapter I, "Introductory" (24 scanned pages), of *On Liberty* by John Stuart Mill (1806–1873), first published in 1859; this printing is New York: Henry Holt and Company, dated "[1905?]" in Cornell University Library's catalogue record. The pages were cut, unchanged, from the scan of Cornell's copy on the Internet Archive: https://archive.org/details/cu31924073630745.
+
+Licence: public domain. The scan's own notice reads: "There are no known copyright restrictions in the United States on the use of the text."
 
 ---
 
@@ -105,4 +114,4 @@ Copyright (c) 2024 Albert Luppol
 
 Usefull dev commands:
 ```bash
-pdftk statics/books/roadto.pdf cat 9 output statics/books/roadto_9.pdf
+pdftk statics/books/on_liberty_ch_1.pdf cat 9 output statics/books/on_liberty_ch_1_9.pdf
