@@ -41,5 +41,5 @@ jobs:
           status=$?
           cat unittest.log
           python .github/annotate_test_failures.py unittest.log
-          echo "::notice title=unittest::$(grep -E '^Ran [0-9]+ tests' unittest.log) $(tail -n 1 unittest.log)"
+          echo "::notice title=unittest::$(grep -E '^Ran [0-9]+ tests' unittest.log) $(grep -E '^(OK|FAILED)' unittest.log | tail -n 1)"
           exit $status
