@@ -11,7 +11,7 @@ from utils import get_file_name_from_path
 
 class PdfToWavConverter:
     def __init__(self):
-        self.__text_classifier = TextClassifier()
+        self.__text_classifier = TextClassifier.load_trained()
         self.__text_extractor = PdfTextExtractor()
         self.__text_preprocessor = TextPreprocessor()
         self.__text_assembler = TextAssembler()

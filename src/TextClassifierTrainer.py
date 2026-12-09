@@ -22,13 +22,19 @@ class TrainingDataset:
 class TextClassifierTrainer:
     def __init__(self, training_data_dir: str):
         self.__training_data_dir = training_data_dir
-        self.__text_classifier = TextClassifier()
+        self.__text_classifier = self.__classifier_to_train()
 
     def train_text_classifier(self, epochs=5, loss_limit=0.5):
         self.__conduct_training_round(self.__training_data_dir, epochs=epochs, loss_limit=loss_limit)
         if not self.__text_classifier.model_dir.exists():
             self.__text_classifier.model_dir.mkdir()
         self.__text_classifier.save_model()
+
+    @staticmethod
+    def __classifier_to_train() -> TextClassifier:
+        if TextClassifier.has_saved_model():
+            return TextClassifier.load_trained()
+        return TextClassifier.create_untrained()
 
     def __conduct_training_round(self, training_datasets_path: str, epochs=5, loss_limit=0.5):
       training_datasets_paths = self.__load_path_to_each_training_dataset(training_datasets_path)

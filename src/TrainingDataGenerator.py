@@ -77,7 +77,7 @@ class TrainingDataGenerator:
         self.__training_data_dir=training_data_dir
         self.__books_dir=books_dir
 
-        self.__text_classifier = TextClassifier()
+        self.__text_classifier = TextClassifier.load_trained()
         self.__text_extractor = PdfTextExtractor()
         self.__text_preprocessor = TextPreprocessor()
         self.__books_feature_normalizers_manager = BooksFeatureNormalizersManager()

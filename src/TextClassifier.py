@@ -1,12 +1,18 @@
-from transformers import BertModel, BertTokenizer, PreTrainedModel, PretrainedConfig
+import logging
+from transformers import BertConfig, BertModel, BertTokenizer, PreTrainedModel, PretrainedConfig
 import torch
 import torch.nn as nn
 from typing import List
 from pathlib import Path
-from sklearn.preprocessing import MinMaxScaler
 
 from TextPreprocessor import FeaturedBlock, FeaturedPage, FeaturedBook
 from LabelTransformer import Label
+
+DEFAULT_MODEL_DIR = 'src/models/img_to_speech-book_text_classifier_model'
+PUBLISHED_MODEL = 'aluppol/img_to_speech-book_text_classifier'
+WEIGHTS_FILE_NAMES = ('model.safetensors', 'pytorch_model.bin')
+
+logger = logging.getLogger(__name__)
 
 
 class LabeledFeaturedBlock(FeaturedBlock):
@@ -68,12 +74,12 @@ class TextClassifierModel(PreTrainedModel):
     ):
     super(TextClassifierModel, self).__init__(config)
 
-    # Pre-trained BERT for text embeddings
-    self.bert = BertModel.from_pretrained(config.bert_model_name)
+    self.bert = BertModel(BertConfig.from_pretrained(config.bert_model_name))
     self.numeric_features = nn.Linear(config.num_numeric_features, 128)
     self.combined_layer = nn.Linear(self.bert.config.hidden_size + 128, 256)
     self.output_layer = nn.Linear(256, config.num_classes)
     self.relu = nn.ReLU()
+    self.post_init()
 
   def forward(self, text: List[str], numeric_features: List[List[float]]):
     # Text embeddings from BERT
@@ -90,28 +96,32 @@ class TextClassifierModel(PreTrainedModel):
     return self.output_layer(combined)
 
 class TextClassifier:
-  def __init__(
-      self,
-      model_dir='src/models/img_to_speech-book_text_classifier_model',
-      model_repo='aluppol/img_to_speech-book_text_classifier',
-      bert_model_name: str = None,
-      num_numeric_features: int = None,
-      num_classes: int = None,
-    ):
-    self.model_dir = Path(model_dir)
-    self.scaler = MinMaxScaler()
+  def __init__(self, model_dir: Path, tokenizer: BertTokenizer, model: TextClassifierModel):
+    self.model_dir = model_dir
+    self.tokenizer = tokenizer
+    self.model = model
     self.loss_fn = nn.CrossEntropyLoss()
-
-    # Check if the model exists; otherwise, initialize a new one
-    try:
-      print(f"Loading model from {model_dir} ... loading")
-      self.__load_model(model_dir)
-    except Exception as e:
-      print(f'Failed to load: {e}')
-      print(f"Initializing a new model...")
-      self.__create_model(bert_model_name, num_numeric_features, num_classes)
-
     self.optimizer = torch.optim.Adam(self.model.parameters(), lr=1e-4)
+
+  @classmethod
+  def load_trained(cls, model_dir: str = DEFAULT_MODEL_DIR) -> 'TextClassifier':
+    model_path = Path(model_dir)
+    if not cls.has_saved_model(model_dir):
+      raise FileNotFoundError(cls.__missing_weights_message(model_path))
+    return cls(model_path, BertTokenizer.from_pretrained(model_path), TextClassifierModel.from_pretrained(model_path))
+
+  @classmethod
+  def create_untrained(cls, model_dir: str = DEFAULT_MODEL_DIR, bert_model_name: str = None) -> 'TextClassifier':
+    config = TextClassifierModelConfig(bert_model_name=bert_model_name)
+    model = TextClassifierModel(config)
+    model.bert = BertModel.from_pretrained(config.bert_model_name)
+    logger.warning('New classifier on %s: the layers after BERT stay untrained until it is trained', config.bert_model_name)
+    return cls(Path(model_dir), BertTokenizer.from_pretrained(config.bert_model_name), model)
+
+  @staticmethod
+  def has_saved_model(model_dir: str = DEFAULT_MODEL_DIR) -> bool:
+    model_path = Path(model_dir)
+    return (model_path / 'config.json').is_file() and any((model_path / name).is_file() for name in WEIGHTS_FILE_NAMES)
 
   def predict(self, text_data: List[str], numeric_features: List[List[float]]):
     if len(text_data) != len(numeric_features):
@@ -179,26 +189,8 @@ class TextClassifier:
         featured_block.words_count,
       ]
 
-  def __load_model(
-      self,
-      model_dir: str,
-    ):
-    self.tokenizer = BertTokenizer.from_pretrained(model_dir)
-    self.model = TextClassifierModel.from_pretrained(model_dir)
-
-  def __create_model(
-      self,
-      bert_model_name: str = None,
-      num_numeric_features: int = None,
-      num_classes: int = None,
-    ):
-    config = TextClassifierModelConfig(
-      bert_model_name=bert_model_name,
-      num_numeric_features=num_numeric_features,
-      num_classes=num_classes,
-    )
-    self.tokenizer = BertTokenizer.from_pretrained(config.bert_model_name)
-    self.model = TextClassifierModel(
-      config=config
-    )
+  @staticmethod
+  def __missing_weights_message(model_path: Path) -> str:
+    return (f'No trained classifier in {model_path}: it needs config.json and model.safetensors there. '
+            f'Put the files of the published model {PUBLISHED_MODEL} into that folder.')
   
