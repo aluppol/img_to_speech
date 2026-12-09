@@ -1,6 +1,12 @@
+import logging
 from typing import List
 from transformers import AutoTokenizer, AutoModelForCausalLM
 from pathlib import Path
+
+YES_OR_NO_ANSWER_TOKENS = 8
+PARAGRAPHS_ANSWER_TOKENS = 1000
+
+logger = logging.getLogger(__name__)
 
 
 class TextAnalyzer:
@@ -8,9 +14,9 @@ class TextAnalyzer:
         try:
             self.tokenizer = AutoTokenizer.from_pretrained(model_dir)
             self.model = AutoModelForCausalLM.from_pretrained(model_dir)
-            print(f'Model ... loaded from {model_dir}')
+            logger.info('Model loaded from %s', model_dir)
         except Exception as e:
-            print(f'Failed to load model from {model_dir} ({e}); Initializing model ... from {model_name}')
+            logger.warning('Failed to load the model from %s (%s); initializing it from %s', model_dir, e, model_name)
             self.tokenizer = AutoTokenizer.from_pretrained(model_name)
             self.model = AutoModelForCausalLM.from_pretrained(model_name)
 
@@ -28,10 +34,7 @@ class TextAnalyzer:
         prompt = f'''Does sentences in the triple brackets belong to the same paragraph? \n
             """ {end_of_page}"""\n"""{beginning_of_next_page}"""\n
             Answer with "yes" or "no" only.'''
-        inputs = self.tokenizer(prompt, return_tensors='pt')
-        outputs = self.model.generate(**inputs, max_length=1000)
-        answer = self.tokenizer.decode(outputs[0], skip_special_tokens=True)
-        return 'yes' in answer.lower()
+        return self.__is_yes(self.__answer(prompt, YES_OR_NO_ANSWER_TOKENS))
 
     def split_text_to_paragraphs(self, text: str) -> List[str]:
         prompt = f'''Split text provided in the triple brackets into paragraphs: \n
@@ -41,15 +44,20 @@ class TextAnalyzer:
             Paragraph 1\n\nParagraph 2\n\nParagraph3\n\n...
             ""
             \n\n\nNo matter what not include anything else other then exactly the same text that was provided splitted into described format'''
-        inputs = self.tokenizer(prompt, return_tensors='pt')
-        outputs = self.model.generate(**inputs, max_length=1000)
-        paragraphs = self.tokenizer.decode(outputs[0], skip_special_tokens=True)
-        return paragraphs.split("\n\n")
+        return self.__answer(prompt, PARAGRAPHS_ANSWER_TOKENS).split("\n\n")
 
     def is_annotation_belong_to_the_text(self, text: str, annotation: str) -> bool:
         prompt = f'''Does annotation provided in the triple brackets belong to the text provided in double brackets? \n
             """ {annotation}"""\n""{text}""\n
             Answer with "yes" or "no" only.'''
-        inputs = self.tokenizer(prompt, return_tensors="pt")
-        outputs = self.model.generate(**inputs, max_length=1000)
-        return self.tokenizer.decode(outputs[0], skip_special_tokens=True)
+        return self.__is_yes(self.__answer(prompt, YES_OR_NO_ANSWER_TOKENS))
+
+    def __answer(self, prompt: str, max_new_tokens: int) -> str:
+        inputs = self.tokenizer(prompt, return_tensors='pt')
+        outputs = self.model.generate(**inputs, max_new_tokens=max_new_tokens)
+        answer_token_ids = outputs[0][inputs['input_ids'].shape[1]:]
+        return self.tokenizer.decode(answer_token_ids, skip_special_tokens=True)
+
+    @staticmethod
+    def __is_yes(answer: str) -> bool:
+        return answer.strip().lower().startswith('yes')
