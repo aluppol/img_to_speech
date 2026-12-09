@@ -1,7 +1,7 @@
 from transformers import VitsTokenizer, VitsModel, set_seed, Trainer, TrainingArguments
 import torch
 from pathlib import Path
-import torchaudio
+from scipy.io import wavfile
 
 
 class TextToSpeech:
@@ -37,14 +37,5 @@ class TextToSpeechPipeline():
     def __init__(self):
         pass
 
-    def save_waveform_as_audio(self, waveform: torch.Tensor, file_path: str):
-        """
-        Saves a PyTorch tensor (waveform) to an audio file.
-        
-        Args:
-            waveform (torch.Tensor): The waveform to save.
-            file_path (str): The path where to save the audio file.
-        """
-
-        # Save as a .wav file using torchaudio
-        torchaudio.save(file_path, waveform, 22050, format='wav')  # 22050 is a common sample rate - the quality of audio treck
+    def save_waveform_as_audio(self, waveform: torch.Tensor, sampling_rate: int, file_path: str):
+        wavfile.write(file_path, sampling_rate, waveform.squeeze(0).numpy())

@@ -30,7 +30,6 @@ sympy==1.13.3
 threadpoolctl==3.5.0
 tokenizers==0.22.2
 torch==2.13.0
-torchaudio==2.11.1
 tqdm==4.67.1
 transformers==5.10.1
 typing_extensions==4.12.2
