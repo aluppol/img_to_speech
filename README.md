@@ -28,8 +28,8 @@ Today the pipeline turns the PDF of a scanned book into structured text, chapter
    - The classification model is hosted on [Hugging Face Hub](https://huggingface.co/aluppol/img_to_speech-book_text_classifier).
    - The labelled book pages it was trained on are no longer part of this repository.
    - Each text block is classified from its text (a BERT embedding, `bert-base-uncased`) together with its 11 layout numbers (`src/TextClassifier.py`; the labels are in `src/LabelTransformer.py`).
-   - The program loads the trained weights from the local folder `src/models/img_to_speech-book_text_classifier_model`, which is not part of the repository (it is in `.gitignore`). It does not download them: the files of the published model have to be placed in that folder.
-   - Training tools, not part of the run: `src/TrainingDataGenerator.py` cuts single pages out of a book PDF with PyMuPDF and saves their blocks with the classifier's proposed labels as JSON; `src/TextClassifierTrainer.py` fine-tunes the classifier (BERT included) on such pages and saves it to the local folder.
+   - The program loads the trained weights from the local folder `src/models/img_to_speech-book_text_classifier_model`, which is not part of the repository (it is in `.gitignore`). It does not download them: the files of the published model have to be placed in that folder, and without them the program stops with an error that names the folder. Loading builds BERT from its configuration, so `bert-base-uncased`'s `config.json` (570 bytes) is fetched from Hugging Face when it is not in the local cache.
+   - Training tools, not part of the run: `src/TrainingDataGenerator.py` cuts single pages out of a book PDF with PyMuPDF and saves their blocks with the trained classifier's proposed labels as JSON; `src/TextClassifierTrainer.py` fine-tunes the classifier (BERT included) on such pages and saves it to the local folder. The trainer continues from the saved classifier when there is one; otherwise it starts from the pretrained `bert-base-uncased` weights and logs a warning.
 
 3. **Text Structuring** (`src/TextAssembler.py`, `src/TextAnalyzer.py`):
    - Assembles classified text into structured chapters for audiobook generation: neighbouring blocks with the same label are merged, a new chapter starts at each page with a chapter title, and each chapter gets its title, epigraph, paragraphs and annotations.
@@ -37,7 +37,7 @@ Today the pipeline turns the PDF of a scanned book into structured text, chapter
    - The run ends by printing the assembled book as text.
 
 4. **Text-to-Speech (TTS)** (`src/TextVocalizer.py`):
-   - A text-to-speech class is written: it wraps the VITS model `facebook/mms-tts-eng` and can save a waveform as a WAV file.
+   - A text-to-speech class is written: it wraps the VITS model `facebook/mms-tts-eng`, which produces 16,000 Hz audio, and a second class writes a waveform to a WAV file with SciPy at the sampling rate it is given.
    - It is not called yet: `src/PdfToWavConverter.py` imports it but does not use it, so no audio is produced today.
    - The TTS model will also be hosted on Hugging Face Hub upon development.
 
@@ -64,9 +64,9 @@ Licence: public domain. The scan's own notice reads: "There are no known copyrig
 As of 9 December 2026:
 
 - No audio is produced: the speech class is written and not called.
-- The classifier's weights are not downloaded by the code. They have to be placed in `src/models/img_to_speech-book_text_classifier_model`; if that folder is missing, the program builds a new classifier with an untrained output layer and runs with it, so its labels do not come from any training on book pages.
-- The Llama 2 checks give the same answer for any input: the check whether a paragraph continues across a page break always comes out as yes, and so does the check whether an annotation belongs to a paragraph, so every annotation of a page goes to its first paragraph. The call that splits annotation text into paragraphs also returns parts of its own prompt.
-- `requirements.txt` cannot be installed today, and the two test modules in `test/` test code that is no longer in `src/` (see "What was verified" below).
+- The classifier's weights are not downloaded by the code. They have to be placed in `src/models/img_to_speech-book_text_classifier_model`; without them the program stops with an error that names that folder.
+- The Llama 2 stage is tested with a stub model only; no run with the real weights backs it (the model is gated, and CI downloads no model).
+- The pinned torch 2.13.0 has no wheel for macOS on Intel (x86_64), so these requirements do not install there.
 
 ---
 
@@ -91,33 +91,33 @@ As of 9 December 2026:
    cd img_to_speech
    ```
 
-2. Install dependencies:
+2. Install dependencies (the CPU build of torch first, as CI does; plain `pip install -r requirements.txt` on Linux pulls the CUDA build instead):
    ```bash
+   pip install torch==2.13.0 --index-url https://download.pytorch.org/whl/cpu
    pip install -r requirements.txt
    ```
 
-3. Install sox (only the speech class, which is not called yet, would use it):
-   ```bash
-   sudo apt-get install sox libsox-dev libsox-fmt-all
-   sudo apt-get install libsndfile1
-   ```
-
-4. Install tesseract (for text from image extraction) and poppler (for rendering PDF pages):
+3. Install tesseract (for text from image extraction) and poppler (for rendering PDF pages):
    ```bash
    sudo apt-get install tesseract-ocr poppler-utils
    ```
 
-5. Run the pipeline on the demo input, from the repository root (it prints the assembled text):
+4. Run the pipeline on the demo input, from the repository root (it prints the assembled text):
    ```bash
    python src/app.py
    ```
 
+5. Run the tests, from the repository root (they download no model; the OCR test needs tesseract and poppler and is skipped without them):
+   ```bash
+   python -m unittest discover -s test -t . -v
+   ```
+
 ### What was verified (9 December 2026)
 
-- `pip install -r requirements.txt` fails on Linux x86_64 with Python 3.11: pip reports `ResolutionImpossible`, because `torch==2.13.0` conflicts with `torchaudio==2.2.2` (which requires `torch==2.2.2`), and `transformers==5.5.0`, `tokenizers==0.21.0` and `huggingface-hub==0.27.0` cannot be installed together.
-- On an Intel Mac there is no `torch==2.13.0` at all (the newest macOS x86_64 build is 2.2.2).
-- So the full run (`python src/app.py`) has not been run on any platform, and the steps above have not been checked end to end.
-- The two test modules in `test/` cannot run: they use a module (`src/Text_Extractor_Outdated.py`) and names (`ClassifiedText`, `process_classified_text`, `save_chapter`) that are no longer in `src/`.
+- CI (`.github/workflows/ci.yml`, Ubuntu 24.04, Python 3.11) installs the CPU build of `torch==2.13.0` and then `requirements.txt` (`pip check` finds no broken requirement), and runs the test suite with Hugging Face downloads switched off. It checks that every module imports, and it includes an OCR of the first page of the demo input with Tesseract; a classifier built on a tiny BERT configuration, saved and loaded again with the same weights; the refusal to run without trained weights; the Llama 2 checks with a stub model answering yes or no; the assembler's chapters, page joins, annotations and the paragraphs of later pages (before this change the second paragraph of every page after the first was dropped); and a waveform written to a WAV file and read back at the given sampling rate.
+- Not run: the published classifier weights, Llama 2 and the speech model (CI downloads no model), and so the full `python src/app.py`.
+- Recorded on 16 September 2026 and not repeated today: with torch 2.13.0 and transformers 5.10.1, the same loading change (BERT built from its configuration) let the published weights load and label a test page, and writing the speech model's output with SciPy at the model's sampling rate gave a correct 16 kHz file.
+- On an Intel Mac the pins do not install: there is no macOS x86_64 wheel for torch 2.13.0.
 
 ## Licensing
 
