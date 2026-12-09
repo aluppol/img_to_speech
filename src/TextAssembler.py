@@ -134,7 +134,7 @@ class TextAssembler:
                     paragraphs.append(self.__join_annotated_paragraphs([last_paragraph_of_the_page, first_paragraph_of_next_page]))
                 else:
                     paragraphs.extend([last_paragraph_of_the_page, first_paragraph_of_next_page])
-                paragraphs.extend(page_paragraphs[1:])
+                paragraphs.extend(page_paragraphs)
 
         return paragraphs
                  
